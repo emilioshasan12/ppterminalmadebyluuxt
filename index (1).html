@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hacker Terminal Pro</title>
+
+<style>
+:root {
+  --bg: #0d1117;
+  --terminal-bg: #010409;
+  --text: #00ff9c;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: "Courier New", monospace;
+  color: var(--text);
+  transition: 0.3s;
+}
+
+.terminal {
+  padding: 20px;
+  max-width: 900px;
+  margin: 60px auto;
+  background: var(--terminal-bg);
+  border-radius: 12px;
+  box-shadow: 0 0 40px rgba(0,255,156,0.15);
+  height: 75vh;
+  overflow-y: auto;
+  backdrop-filter: blur(6px);
+}
+
+.line {
+  white-space: pre;
+}
+
+.input-line {
+  display: flex;
+}
+
+input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: inherit;
+  width: 100%;
+  caret-color: var(--text);
+}
+
+.glitch {
+  color: #ff0033;
+  animation: glitch 0.2s infinite;
+}
+
+@keyframes glitch {
+  0% { transform: translate(1px, 0); }
+  50% { transform: translate(-1px, 0); }
+  100% { transform: translate(1px, 0); }
+}
+
+.settings-btn {
+  position: fixed;
+  top: 15px;
+  right: 15px;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid var(--text);
+  color: var(--text);
+  padding: 8px 12px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.settings {
+  position: fixed;
+  top: 60px;
+  right: 15px;
+  background: #111;
+  border: 1px solid var(--text);
+  padding: 15px;
+  border-radius: 10px;
+  display: none;
+}
+
+.settings label {
+  display: block;
+  margin-top: 10px;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<button class="settings-btn" onclick="toggleSettings()">⚙ Settings</button>
+
+<div class="settings" id="settings">
+  <label>Background Color</label>
+  <input type="color" id="bgPicker">
+
+  <label>Text Color</label>
+  <input type="color" id="textPicker">
+</div>
+
+<div class="terminal" id="terminal"></div>
+
+<script>
+const terminal = document.getElementById("terminal");
+
+// LOAD SAVED SETTINGS
+const savedBg = localStorage.getItem("bg");
+const savedText = localStorage.getItem("text");
+
+if (savedBg) document.documentElement.style.setProperty('--bg', savedBg);
+if (savedText) document.documentElement.style.setProperty('--text', savedText);
+
+// SETTINGS PANEL
+function toggleSettings() {
+  const panel = document.getElementById("settings");
+  panel.style.display = panel.style.display === "block" ? "none" : "block";
+}
+
+document.getElementById("bgPicker").addEventListener("input", e => {
+  document.documentElement.style.setProperty('--bg', e.target.value);
+  localStorage.setItem("bg", e.target.value);
+});
+
+document.getElementById("textPicker").addEventListener("input", e => {
+  document.documentElement.style.setProperty('--text', e.target.value);
+  localStorage.setItem("text", e.target.value);
+});
+
+// STATE
+let systemAccess = false;
+let loggedIn = false;
+let history = [];
+let historyIndex = -1;
+
+let files = {
+  "readme.txt": { content: "Welcome agent.", encrypted: false },
+  "secret.txt": { content: "TOP SECRET DATA", encrypted: true },
+  "log.txt": { content: "No suspicious activity detected...", encrypted: false }
+};
+
+// TYPE EFFECT
+function typeLine(text, className="") {
+  const line = document.createElement("div");
+  line.classList.add("line");
+  if (className) line.classList.add(className);
+  terminal.appendChild(line);
+
+  let i = 0;
+  function type() {
+    if (i < text.length) {
+      line.textContent += text[i++];
+      terminal.scrollTop = terminal.scrollHeight;
+      setTimeout(type, 10);
+    }
+  }
+  type();
+}
+
+// INTRO
+const intro = [
+  "Booting system...",
+  "Initializing interface...",
+  "Access ready.",
+  "",
+  "Type 'help'"
+];
+
+let i = 0;
+function startIntro() {
+  if (i < intro.length) {
+    typeLine(intro[i++]);
+    setTimeout(startIntro, 250);
+  } else createPrompt();
+}
+
+// COMMANDS
+const commands = {
+  help: () => [
+    "help       - Show available commands",
+    "login      - Log into the system (usage: login admin 1234)",
+    "hack       - Gain system access",
+    "clear      - Clear the terminal",
+    "ls         - List files (requires hack)",
+    "cat        - Read file content (requires hack and decrypted file)",
+    "decrypt    - Decrypt encrypted files (requires hack)",
+    "whoami     - Show current user",
+    "date       - Show current date and time"
+  ],
+
+  clear: () => { terminal.innerHTML = ""; return []; },
+
+  login: (args) => {
+    if (args[0] === "admin" && args[1] === "1234") {
+      loggedIn = true;
+      return ["Login successful"];
+    }
+    return ["Login failed"];
+  },
+
+  whoami: () => [loggedIn ? "admin" : "guest"],
+
+  date: () => [new Date().toString()],
+
+  hack: () => {
+    if (!loggedIn) return ["Login required"];
+    runHack();
+    return [];
+  },
+
+  ls: () => systemAccess ? Object.keys(files) : ["ACCESS DENIED"],
+
+  cat: (args) => {
+    if (!systemAccess) return ["ACCESS DENIED"];
+    const file = files[args[0]];
+    if (!file) return ["File not found"];
+    if (file.encrypted) return ["File is encrypted, use decrypt command"];
+    return [file.content];
+  },
+
+  decrypt: (args) => {
+    if (!systemAccess) return ["ACCESS DENIED"];
+    const fileName = args[0];
+    if (!fileName) return ["Specify a file to decrypt"];
+    const file = files[fileName];
+    if (!file) return ["File not found"];
+    if (!file.encrypted) return ["File is not encrypted"];
+
+    typeLine(`Decrypting ${fileName}...`);
+    setTimeout(() => {
+      file.encrypted = false;
+      typeLine(`${fileName} decrypted: ${file.content}`, "glitch");
+    }, 1000);
+
+    return [];
+  }
+};
+
+// PROMPT
+function createPrompt() {
+  const div = document.createElement("div");
+  div.classList.add("input-line");
+
+  const span = document.createElement("span");
+  span.textContent = "> ";
+
+  const input = document.createElement("input");
+
+  div.appendChild(span);
+  div.appendChild(input);
+  terminal.appendChild(div);
+
+  input.focus();
+
+  input.addEventListener("keydown", e => {
+    if (e.key==="Enter") {
+      const val = input.value.trim();
+      history.push(val);
+      historyIndex = history.length;
+      handleCommand(val);
+      div.remove();
+    }
+
+    if (e.key==="ArrowUp") {
+      if (historyIndex>0) input.value = history[--historyIndex];
+    }
+
+    if (e.key==="ArrowDown") {
+      if (historyIndex<history.length-1) input.value = history[++historyIndex];
+      else input.value="";
+    }
+  });
+}
+
+// HANDLE
+function handleCommand(input) {
+  typeLine("> " + input);
+
+  const parts = input.split(" ");
+  const cmd = parts[0];
+  const args = parts.slice(1);
+
+  if (commands[cmd]) {
+    const out = commands[cmd](args);
+    if (out) out.forEach(l => typeLine(l));
+  } else if (input !== "") {
+    typeLine("Command not found");
+  }
+
+  setTimeout(createPrompt, 100);
+}
+
+// HACK
+function runHack() {
+  const steps = ["Connecting...", "Bypassing...", "Decrypting..."];
+  let i = 0;
+
+  function next() {
+    if (i < steps.length) {
+      typeLine(steps[i++]);
+      setTimeout(next, 500);
+    } else {
+      typeLine("ACCESS GRANTED", "glitch");
+      systemAccess = true;
+    }
+  }
+  next();
+}
+
+// START
+startIntro();
+</script>
+
+</body>
+</html>
